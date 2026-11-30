@@ -146,12 +146,11 @@
   .together { background: linear-gradient(135deg, var(--pink), var(--pink-dark)); color: #fff; border-radius: 22px;
     padding: 16px; margin: 4px 0 18px; box-shadow: var(--shadow); text-align: center; }
   .together .tt { font-weight: 700; font-size: 15px; opacity: .95; }
-  .together .since { font-size: 12px; opacity: .85; margin: 2px 0 12px; }
-  .together .tgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  .together .tu { background: rgba(255, 255, 255, .22); border-radius: 14px; padding: 10px 0 8px; }
-  .together .tu b { display: block; font-size: 28px; font-variant-numeric: tabular-nums; line-height: 1.1; }
-  .together .tu span { font-size: 11px; opacity: .9; }
-  .together .tdays { margin-top: 10px; font-size: 12px; opacity: .9; }
+  .together .since { font-size: 12px; opacity: .85; margin: 2px 0 10px; }
+  .together .tbig { font-size: 68px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; margin: 4px 0 2px;
+    text-shadow: 0 3px 14px rgba(150, 30, 70, .25); }
+  .together .tlabel { font-size: 15px; font-weight: 600; opacity: .95; }
+  .together .tparts { margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, .35); font-size: 14px; opacity: .95; }
 </style>
 <script src="firebase-config.js"></script>
 </head>
@@ -184,15 +183,9 @@
     <div class="together" id="together">
       <div class="tt">💞 Wir sind zusammen seit</div>
       <div class="since" id="sinceDate"></div>
-      <div class="tgrid">
-        <div class="tu"><b id="tY">0</b><span id="tYl">Jahre</span></div>
-        <div class="tu"><b id="tM">0</b><span id="tMl">Monate</span></div>
-        <div class="tu"><b id="tD">0</b><span id="tDl">Tage</span></div>
-        <div class="tu"><b id="tH">0</b><span>Std</span></div>
-        <div class="tu"><b id="tMin">0</b><span>Min</span></div>
-        <div class="tu"><b id="tS">0</b><span>Sek</span></div>
-      </div>
-      <div class="tdays" id="totalDays"></div>
+      <div class="tbig" id="tTotal">0</div>
+      <div class="tlabel" id="tTotalLabel">Tage zusammen 💕</div>
+      <div class="tparts" id="tParts"></div>
     </div>
     <div class="row">
       <button class="btn" id="addPhotos">📷 Fotos hinzufügen</button>
@@ -576,13 +569,11 @@
   const pl = (n, one, many) => n === 1 ? one : many;
   function tickTogether() {
     const e = elapsed(TOGETHER_SINCE, new Date());
-    $('#tY').textContent = e.y; $('#tYl').textContent = pl(e.y, 'Jahr', 'Jahre');
-    $('#tM').textContent = e.m; $('#tMl').textContent = pl(e.m, 'Monat', 'Monate');
-    $('#tD').textContent = e.d; $('#tDl').textContent = pl(e.d, 'Tag', 'Tage');
-    $('#tH').textContent = e.h; $('#tMin').textContent = e.mi; $('#tS').textContent = e.s;
-    $('#totalDays').textContent = e.total + ' ' + pl(e.total, 'Tag', 'Tage') + ' insgesamt 💕';
+    $('#tTotal').textContent = e.total;
+    $('#tTotalLabel').textContent = pl(e.total, 'Tag', 'Tage') + ' zusammen 💕';
+    $('#tParts').textContent = [e.y + ' ' + pl(e.y, 'Jahr', 'Jahre'), e.m + ' ' + pl(e.m, 'Monat', 'Monate'), e.d + ' ' + pl(e.d, 'Tag', 'Tage')].join(' · ');
   }
-  tickTogether(); setInterval(tickTogether, 1000);
+  tickTogether(); setInterval(tickTogether, 60000);   // Minutentakt reicht: es werden nur noch ganze Tage angezeigt
 
   /* ---------- Start ---------- */
   openDB().then(renderPhotos);
