@@ -125,6 +125,7 @@
   .gate[hidden] { display: none; }
   .gate .panel { width: min(380px, 100%); margin: 0; }
   .gate .logo { text-align: center; font-size: 56px; }
+  .gate .moods button { font-size: 18px; font-weight: 700; color: var(--ink); padding: 12px 0; }
   .gate h2 { text-align: center; margin: 0 0 8px; color: var(--pink-dark); }
 </style>
 <script src="firebase-config.js"></script>
@@ -134,8 +135,12 @@
   <form id="gateForm" class="panel">
     <div class="logo">🐰</div>
     <h2>myBunny</h2>
-    <label for="gateName">Wer bist du?</label>
-    <input id="gateName" maxlength="20" required autocomplete="nickname" placeholder="Dein Name">
+    <label>Wer bist du?</label>
+    <div class="moods" id="gateWho">
+      <button type="button" data-n="Hase">🐰 Hase</button>
+      <button type="button" data-n="Hasi">🐇 Hasi</button>
+    </div>
+    <input id="gateName" type="hidden">
     <label for="gatePw">Passwort</label>
     <input id="gatePw" type="password" inputmode="numeric" required autocomplete="current-password">
     <div class="err" id="gateErr"></div>
@@ -435,7 +440,9 @@
   const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
   const lsDel = k => { try { localStorage.removeItem(k); } catch (e) {} };
+  const USERS = ['Hase', 'Hasi'];
   let user = lsGet(USER_KEY);
+  if (!USERS.includes(user)) user = null;
   let selMood = '😊', unsub = null, fdb = null, connected = false;
 
   const sha256 = async s => {
@@ -458,7 +465,12 @@
   /* --- Gate --- */
   const gate = $('#gate');
   const unlock = () => { gate.hidden = true; };
-  const showGate = () => { gate.hidden = false; $('#gateName').value = user || ''; $('#gatePw').value = ''; };
+  const setWho = n => {
+    $('#gateName').value = n || '';
+    document.querySelectorAll('#gateWho button').forEach(b => b.classList.toggle('sel', b.dataset.n === n));
+  };
+  $('#gateWho').onclick = e => { const b = e.target.closest('button'); if (b) setWho(b.dataset.n); };
+  const showGate = () => { gate.hidden = false; setWho(user); $('#gatePw').value = ''; };
   async function startGate() {
     if (!user) return showGate();
     if (lsGet(OK_KEY) === '1') unlock();   // kein Aufblitzen des Logins; Firebase prüft danach im Hintergrund
@@ -475,7 +487,9 @@
   $('#gateForm').onsubmit = async e => {
     e.preventDefault();
     const name = $('#gateName').value.trim(), pw = $('#gatePw').value, err = $('#gateErr');
-    err.textContent = ''; $('#gateBtn').disabled = true;
+    err.textContent = '';
+    if (!USERS.includes(name)) { err.textContent = 'Bitte wähle Hase oder Hasi 🐰'; return; }
+    $('#gateBtn').disabled = true;
     try {
       if (window.FIREBASE_CONFIG) {
         await loadFirebase();
