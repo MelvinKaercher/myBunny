@@ -126,6 +126,9 @@
   .gate .panel { width: min(380px, 100%); margin: 0; }
   .gate .logo { text-align: center; font-size: 56px; }
   .gate .moods button { font-size: 18px; font-weight: 700; color: var(--ink); padding: 12px 0; }
+  .gate .logo-img { display: block; width: 180px; height: 180px; max-width: 100%; object-fit: cover; margin: 0 auto 10px;
+    border-radius: 24px; box-shadow: var(--shadow); }
+  .gate .logo-img[hidden] { display: none; }
   .gate h2 { text-align: center; margin: 0 0 8px; color: var(--pink-dark); }
 </style>
 <script src="firebase-config.js"></script>
@@ -133,7 +136,9 @@
 <body>
 <div id="gate" class="gate">
   <form id="gateForm" class="panel">
-    <div class="logo">🐰</div>
+    <img class="logo-img" src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSVRlX6ICQm9Hdmc7Z6tLq6zkPkjQ2EgRPdqWQVkKgYbQ8Fyz1-SQWY7jM&amp;s=10" alt="myBunny" referrerpolicy="no-referrer"
+         onerror="this.hidden=true;document.getElementById('logoFallback').hidden=false">
+    <div class="logo" id="logoFallback" hidden>🐰</div>
     <h2>myBunny</h2>
     <label>Wer bist du?</label>
     <div class="moods" id="gateWho">
