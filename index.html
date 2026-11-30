@@ -103,7 +103,7 @@
   .moods button { flex: 1; font-size: 26px; padding: 8px 0; border: 2px solid transparent; border-radius: 14px;
     background: var(--soft); cursor: pointer; }
   .moods button.sel { border-color: var(--pink-dark); background: var(--card); transform: scale(1.08); }
-  .mpick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+  .mpick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
   .mpick button { border: 2px solid transparent; background: var(--soft); border-radius: 14px; padding: 4px 4px 5px; cursor: pointer;
     font: inherit; color: var(--ink); display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
   .mpick button img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; display: block; }
@@ -262,7 +262,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const APP_VERSION = '20261130-1216';   // wird von bump.sh gesetzt
+  const APP_VERSION = '20261130-1221';   // wird von bump.sh gesetzt
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
   /* ---------- Speicher: IndexedDB für Fotos ---------- */
@@ -472,7 +472,8 @@
     { key: 'frech', label: 'Evil' }, { key: 'kuschel', label: '...' },
     { key: 'schuechtern', label: 'Traurig' }, { key: 'bad', label: 'Dirty' },
     { key: 'hunger', label: 'Hungry' }, { key: 'muede', label: 'Müde' },
-    { key: 'ueberrascht', label: 'Überrascht' }, { key: 'sauer', label: 'Sauer' }
+    { key: 'ueberrascht', label: 'Überrascht' }, { key: 'sauer', label: 'Sauer' },
+    { key: 'happy', label: 'Happy' }
   ].map(m => ({ ...m, src: 'mood/' + m.key + '.jpg' }));
   const moodByKey = Object.fromEntries(MOODS.map(m => [m.key, m]));
   const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };

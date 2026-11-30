@@ -1,7 +1,7 @@
 // Service Worker (Muster wie beim Kalender): macht die App offline-fähig UND sorgt dafür, dass neue Versionen sofort kommen.
 // Strategie "Netz zuerst": beim Öffnen wird immer zuerst nach der neuesten Datei gefragt (cache: 'no-cache').
 // Ohne Netz (oder bei langsamem Netz, nach 3 s) kommt der Cache. Die Cache-Version setzt bump.sh bei jedem Update neu.
-const CACHE = 'mybunny-20261130-1216';
+const CACHE = 'mybunny-20261130-1221';
 const ASSETS = [
   './',
   'index.html',
@@ -11,7 +11,7 @@ const ASSETS = [
   'icon-192.png',
   'icon-512.png',
   'mood/frech.jpg', 'mood/kuschel.jpg', 'mood/schuechtern.jpg', 'mood/bad.jpg',
-  'mood/hunger.jpg', 'mood/muede.jpg', 'mood/ueberrascht.jpg', 'mood/sauer.jpg',
+  'mood/hunger.jpg', 'mood/muede.jpg', 'mood/ueberrascht.jpg', 'mood/sauer.jpg', 'mood/happy.jpg',
 ];
 
 self.addEventListener('install', (event) => {
