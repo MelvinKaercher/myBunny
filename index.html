@@ -121,10 +121,27 @@
   .mood .del { position: absolute; top: 4px; right: 6px; border: 0; background: none; color: var(--muted); font-size: 14px; cursor: pointer; display: none; }
   .mood.mine:hover .del, .mood.mine:focus-within .del { display: block; }
   .err { color: #c0334f; font-size: 13px; text-align: center; margin: 6px 0; min-height: 1em; }
+  .gate { position: fixed; inset: 0; z-index: 100; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .gate[hidden] { display: none; }
+  .gate .panel { width: min(380px, 100%); margin: 0; }
+  .gate .logo { text-align: center; font-size: 56px; }
+  .gate h2 { text-align: center; margin: 0 0 8px; color: var(--pink-dark); }
 </style>
 <script src="firebase-config.js"></script>
 </head>
 <body>
+<div id="gate" class="gate">
+  <form id="gateForm" class="panel">
+    <div class="logo">🐰</div>
+    <h2>myBunny</h2>
+    <label for="gateName">Wer bist du?</label>
+    <input id="gateName" maxlength="20" required autocomplete="nickname" placeholder="Dein Name">
+    <label for="gatePw">Passwort</label>
+    <input id="gatePw" type="password" inputmode="numeric" required autocomplete="current-password">
+    <div class="err" id="gateErr"></div>
+    <div class="row" style="margin:6px 0 0"><button class="btn" type="submit" id="gateBtn">Reinkommen 💕</button></div>
+  </form>
+</div>
 <header>
   <h1>🐰 myBunny</h1>
   <p>Unsere kleinen Momente</p>
@@ -179,16 +196,6 @@
   <section id="tab-laune">
     <div id="moodSetup" class="empty" hidden></div>
 
-    <form id="moodPair" class="panel" hidden>
-      <h3 style="margin:0 0 4px">Verbinde dich mit deinem Schatz 💕</h3>
-      <label for="pairName">Dein Name</label>
-      <input id="pairName" maxlength="20" required placeholder="z. B. Melvin">
-      <label for="pairCode">Geheimer Paar-Code</label>
-      <input id="pairCode" maxlength="60" required autocomplete="off" placeholder="z. B. rosa-mond-hase-1904">
-      <small class="hint">Ihr beide gebt auf euren Handys <b>genau denselben</b> Code ein. Nur wer ihn kennt, sieht eure Einträge. Nehmt etwas Langes, das niemand errät.</small>
-      <div class="row" style="margin:14px 0 0"><button class="btn" type="submit">Verbinden</button></div>
-    </form>
-
     <div id="moodMain" hidden>
       <div class="panel">
         <div class="moods" id="moodPick"></div>
@@ -198,7 +205,7 @@
       <div class="err" id="moodErr"></div>
       <div id="moodFeed"></div>
       <div id="moodEmpty" class="empty"><span class="big">💭</span>Noch nichts geschrieben.<br>Teile deine erste Laune!</div>
-      <div class="row"><button class="btn ghost" id="moodLeave">Paar-Code ändern</button></div>
+      <div class="row"><button class="btn ghost" id="moodLeave">Abmelden</button></div>
     </div>
   </section>
 </main>
@@ -420,36 +427,79 @@
     e.target.classList.remove('open'); renderCd();
   };
 
-  /* ---------- Laune (gemeinsam, Firebase) ---------- */
-  const PAIR_KEY = 'myBunny.pair';
+  /* ---------- Anmeldung + Laune (gemeinsam, Firebase) ---------- */
+  const USER_KEY = 'myBunny.user', OK_KEY = 'myBunny.ok';
+  const APP_EMAIL = 'bunny@mybunny.app';                 // gemeinsamer Firebase-Zugang
+  const PASS_HASH = 'ENTFERNT';  // nur Notlösung, wenn Firebase noch nicht eingerichtet ist
   const MOODS = ['😍', '😊', '😐', '😔', '😡', '😴'];
-  let pair = null;
-  try { pair = JSON.parse(localStorage.getItem(PAIR_KEY)); } catch (e) {}
-  let selMood = '😊', unsub = null, fdb = null, connectedFor = null;
+  const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+  const lsDel = k => { try { localStorage.removeItem(k); } catch (e) {} };
+  let user = lsGet(USER_KEY);
+  let selMood = '😊', unsub = null, fdb = null, connected = false;
 
-  const showMood = which => {
-    $('#moodSetup').hidden = which !== 'setup';
-    $('#moodPair').hidden = which !== 'pair';
-    $('#moodMain').hidden = which !== 'main';
+  const sha256 = async s => {
+    const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+    return [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join('');
   };
   const loadScript = src => new Promise((res, rej) => {
     const s = document.createElement('script'); s.src = src; s.onload = res;
     s.onerror = () => rej(new Error('Konnte ' + src + ' nicht laden')); document.head.appendChild(s);
   });
   async function loadFirebase() {
-    if (window.firebase && firebase.firestore) return;
-    const base = 'https://www.gstatic.com/firebasejs/10.12.0/';
-    await loadScript(base + 'firebase-app-compat.js');
-    await Promise.all([loadScript(base + 'firebase-auth-compat.js'), loadScript(base + 'firebase-firestore-compat.js')]);
-  }
-  async function pairId(code) {
-    const norm = code.trim().toLowerCase();
-    try {
-      const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(norm));
-      return [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 40);
-    } catch (e) { return 'c' + btoa(unescape(encodeURIComponent(norm))).replace(/[^A-Za-z0-9]/g, '').slice(0, 60); }
+    if (!window.firebase || !firebase.firestore) {
+      const base = 'https://www.gstatic.com/firebasejs/10.12.0/';
+      await loadScript(base + 'firebase-app-compat.js');
+      await Promise.all([loadScript(base + 'firebase-auth-compat.js'), loadScript(base + 'firebase-firestore-compat.js')]);
+    }
+    if (!firebase.apps.length) firebase.initializeApp(window.FIREBASE_CONFIG);
   }
 
+  /* --- Gate --- */
+  const gate = $('#gate');
+  const unlock = () => { gate.hidden = true; };
+  const showGate = () => { gate.hidden = false; $('#gateName').value = user || ''; $('#gatePw').value = ''; };
+  async function startGate() {
+    if (!user) return showGate();
+    if (lsGet(OK_KEY) === '1') unlock();   // kein Aufblitzen des Logins; Firebase prüft danach im Hintergrund
+    if (window.FIREBASE_CONFIG) {
+      try {
+        await loadFirebase();
+        const u = await new Promise(res => { const off = firebase.auth().onAuthStateChanged(x => { off(); res(x); }); });
+        if (u) return unlock();
+      } catch (e) { /* offline: Gate bleibt */ }
+      return showGate();
+    }
+    lsGet(OK_KEY) === '1' ? unlock() : showGate();
+  }
+  $('#gateForm').onsubmit = async e => {
+    e.preventDefault();
+    const name = $('#gateName').value.trim(), pw = $('#gatePw').value, err = $('#gateErr');
+    err.textContent = ''; $('#gateBtn').disabled = true;
+    try {
+      if (window.FIREBASE_CONFIG) {
+        await loadFirebase();
+        await firebase.auth().signInWithEmailAndPassword(APP_EMAIL, pw);
+      } else if (await sha256(pw) !== PASS_HASH) {
+        throw { code: 'auth/wrong-password' };
+      }
+      user = name; lsSet(USER_KEY, name); lsSet(OK_KEY, '1'); unlock();
+      if (!$('#tab-laune').classList.contains('active')) { /* nichts */ } else initLaune();
+    } catch (ex) {
+      const c = ex.code || '';
+      err.textContent = /wrong-password|invalid-credential|invalid-login/.test(c) ? 'Falsches Passwort 🙈'
+        : c === 'auth/user-not-found' ? 'Der Zugang ist in Firebase noch nicht angelegt.'
+        : c === 'auth/too-many-requests' ? 'Zu viele Versuche. Warte kurz und probiere es nochmal.'
+        : 'Anmeldung nicht möglich (' + (c || ex.message) + ').';
+    }
+    $('#gateBtn').disabled = false;
+  };
+
+  /* --- Laune --- */
+  const showMood = which => {
+    $('#moodSetup').hidden = which !== 'setup';
+    $('#moodMain').hidden = which !== 'main';
+  };
   $('#moodPick').innerHTML = MOODS.map(m => `<button type="button" data-m="${m}" class="${m === selMood ? 'sel' : ''}">${m}</button>`).join('');
   $('#moodPick').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -463,19 +513,16 @@
       $('#moodSetup').innerHTML = '<span class="big">🔧</span>Die gemeinsame Laune-Seite ist noch nicht eingerichtet.<br>Es fehlt die Datei <b>firebase-config.js</b> mit deinen Firebase-Zugangsdaten.';
       return showMood('setup');
     }
-    if (!pair) return showMood('pair');
     showMood('main');
-    if (connectedFor === pair.id) return;
+    if (connected) return;
     try {
       await loadFirebase();
-      if (!firebase.apps.length) firebase.initializeApp(window.FIREBASE_CONFIG);
-      await firebase.auth().signInAnonymously();
+      if (!firebase.auth().currentUser) throw { code: 'auth/not-signed-in' };
       fdb = firebase.firestore();
-      if (unsub) unsub();
-      unsub = fdb.collection('couples').doc(pair.id).collection('moods').orderBy('createdAt', 'desc').limit(50)
+      unsub = fdb.collection('moods').orderBy('createdAt', 'desc').limit(50)
         .onSnapshot(snap => { $('#moodErr').textContent = ''; renderMoods(snap.docs); },
           err => { $('#moodErr').textContent = 'Konnte Einträge nicht laden (' + (err.code || err.message) + ').'; });
-      connectedFor = pair.id;
+      connected = true;
     } catch (err) {
       $('#moodErr').textContent = 'Keine Verbindung: ' + (err.code || err.message);
     }
@@ -486,7 +533,7 @@
     $('#moodEmpty').hidden = docs.length > 0;
     docs.forEach(d => {
       const x = d.data({ serverTimestamps: 'estimate' });
-      const mine = x.name === pair.name;
+      const mine = x.name === user;
       const t = x.createdAt && x.createdAt.toDate ? x.createdAt.toDate() : new Date();
       const el = document.createElement('div'); el.className = 'mood' + (mine ? ' mine' : '');
       el.innerHTML = `<div class="mh"><span class="mm">${esc(x.mood || '')}</span><b>${esc(x.name || '')}</b>` +
@@ -501,28 +548,20 @@
     });
   }
 
-  $('#moodPair').onsubmit = async e => {
-    e.preventDefault();
-    pair = { name: $('#pairName').value.trim(), id: await pairId($('#pairCode').value) };
-    try { localStorage.setItem(PAIR_KEY, JSON.stringify(pair)); } catch (err) {}
-    initLaune();
-  };
-  $('#moodLeave').onclick = () => {
-    if (!confirm('Paar-Code und Namen auf diesem Gerät zurücksetzen?')) return;
-    if (unsub) unsub(); unsub = null; connectedFor = null; pair = null;
-    try { localStorage.removeItem(PAIR_KEY); } catch (err) {}
-    showMood('pair');
+  $('#moodLeave').onclick = async () => {
+    if (!confirm('Auf diesem Gerät abmelden?')) return;
+    if (unsub) unsub(); unsub = null; connected = false;
+    try { if (window.firebase && firebase.apps.length) await firebase.auth().signOut(); } catch (e) {}
+    lsDel(OK_KEY); $('#moodFeed').innerHTML = '';
+    showGate();
   };
   $('#moodSend').onclick = async () => {
     const text = $('#moodText').value.trim();
     if (!fdb) return;
     $('#moodSend').disabled = true;
     try {
-      await fdb.collection('couples').doc(pair.id).collection('moods').add({
-        name: pair.name, mood: selMood, text,
-        uid: firebase.auth().currentUser.uid,
-        createdAt: firebase.firestore.FieldValue.serverTimestamp()
-      });
+      await fdb.collection('moods').add({ name: user, mood: selMood, text,
+        createdAt: firebase.firestore.FieldValue.serverTimestamp() });
       $('#moodText').value = '';
     } catch (err) { $('#moodErr').textContent = 'Senden fehlgeschlagen: ' + (err.code || err.message); }
     $('#moodSend').disabled = false;
@@ -531,6 +570,7 @@
   /* ---------- Start ---------- */
   openDB().then(renderPhotos);
   renderCd();
+  startGate();
 })();
 </script>
 </body>
