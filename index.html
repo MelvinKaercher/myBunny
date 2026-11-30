@@ -121,6 +121,8 @@
   .gate .logo-img { display: block; width: 180px; height: 180px; max-width: 100%; object-fit: cover; margin: 0 auto 10px;
     border-radius: 24px; box-shadow: var(--shadow); }
   .gate .logo-img[hidden] { display: none; }
+  .gate .moods { margin: 14px 0 10px; }
+  .gate input[type=date] { display: block; min-height: 48px; text-align: center; }
   .gate h2 { text-align: center; margin: 0 0 8px; color: var(--pink-dark); }
 
 
@@ -148,14 +150,12 @@
     <div class="logo" id="logoFallback" hidden>🐰</div>
     <h2>myBunny</h2>
     <p class="iluv" aria-label="I love u"><span>I</span><span>love</span><span>u</span><span class="hh">💕</span></p>
-    <label>Wer bist du?</label>
     <div class="moods" id="gateWho">
       <button type="button" data-n="Hase">🐰 Hase</button>
       <button type="button" data-n="Hasi">🐇 Hasi</button>
     </div>
     <input id="gateName" type="hidden">
-    <label for="gatePw">Passwort</label>
-    <input id="gatePw" type="password" inputmode="numeric" required autocomplete="current-password">
+    <input id="gatePw" type="date" required aria-label="Datum">
     <div class="err" id="gateErr"></div>
     <div class="row" style="margin:6px 0 0"><button class="btn" type="submit" id="gateBtn">Reinkommen 💕</button></div>
   </form>
@@ -426,7 +426,9 @@
   }
   $('#gateForm').onsubmit = async e => {
     e.preventDefault();
-    const name = $('#gateName').value.trim(), pw = $('#gatePw').value, err = $('#gateErr');
+    const name = $('#gateName').value.trim(), err = $('#gateErr');
+    const [yy, mm, dd] = ($('#gatePw').value || '').split('-');
+    const pw = dd + mm + yy;                       // Datum -> TTMMJJJJ (das ist das Firebase-Passwort)
     err.textContent = '';
     if (!USERS.includes(name)) { err.textContent = 'Bitte wähle Hase oder Hasi 🐰'; return; }
     $('#gateBtn').disabled = true;
@@ -441,7 +443,7 @@
       if (!$('#tab-laune').classList.contains('active')) { /* nichts */ } else initLaune();
     } catch (ex) {
       const c = ex.code || '';
-      err.textContent = /wrong-password|invalid-credential|invalid-login/.test(c) ? 'Falsches Passwort 🙈'
+      err.textContent = /wrong-password|invalid-credential|invalid-login/.test(c) ? 'Falsches Datum 🙈'
         : c === 'auth/user-not-found' ? 'Der Zugang ist in Firebase noch nicht angelegt.'
         : c === 'auth/too-many-requests' ? 'Zu viele Versuche. Warte kurz und probiere es nochmal.'
         : 'Anmeldung nicht möglich (' + (c || ex.message) + ').';
