@@ -210,8 +210,8 @@
       <input id="cdTitle" placeholder="z. B. Unser Jahrestag" maxlength="40" required>
       <label for="cdEmoji">Emoji</label>
       <input id="cdEmoji" value="💖" maxlength="4">
-      <label for="cdDate">Datum & Uhrzeit</label>
-      <input id="cdDate" type="datetime-local" required>
+      <label for="cdDate">Datum</label>
+      <input id="cdDate" type="date" required>
       <div class="row" style="margin-top:14px">
         <button class="btn" type="submit">Speichern</button>
         <button class="btn ghost" type="button" id="cancelCd">Abbrechen</button>
@@ -363,7 +363,7 @@
       const d = document.createElement('div'); d.className = 'cd'; d.dataset.at = c.at;
       d.innerHTML = `<button class="del" aria-label="Löschen">✕</button>
         <h3>${esc(c.emoji || '💖')} ${esc(c.title)}</h3>
-        <div class="date">${new Date(c.at).toLocaleString('de-DE', { dateStyle: 'full', timeStyle: 'short' })}</div>
+        <div class="date">${new Date(c.at).toLocaleDateString('de-DE', { dateStyle: 'full' })}</div>
         <div class="body"></div>`;
       d.querySelector('.del').onclick = () => { if (confirm('Countdown löschen?')) { cds = cds.filter(x => x.id !== c.id); saveCd(cds); renderCd(); } };
       list.appendChild(d);
@@ -391,7 +391,8 @@
   $('#cancelCd').onclick = () => $('#cdForm').classList.remove('open');
   $('#cdForm').onsubmit = e => {
     e.preventDefault();
-    const at = new Date($('#cdDate').value).getTime();
+    const [yy, mm, dd] = $('#cdDate').value.split('-').map(Number);
+    const at = new Date(yy, mm - 1, dd).getTime();            // Datum ohne Uhrzeit = Beginn des Tages
     if (!isFinite(at)) return;
     cds.push({ id: uid(), title: $('#cdTitle').value.trim(), emoji: $('#cdEmoji').value.trim(), at });
     saveCd(cds); e.target.reset(); $('#cdEmoji').value = '💖';
