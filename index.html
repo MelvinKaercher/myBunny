@@ -128,17 +128,19 @@
 
   /* "I love u" fliegt herein und bleibt in der Kopfzeile */
   html { overflow-x: clip; }
-  .iluv { margin: 3px 0 0; display: flex; justify-content: center; gap: .32em; font-size: 14px; font-weight: 600;
+  .iluv { margin: 3px 0 0; display: flex; justify-content: center; gap: .32em; font-size: 16px; font-weight: 600;
     letter-spacing: .3px; color: var(--pink-dark); }
-  .iluv span { display: inline-block; opacity: 0; animation: fly 1.1s cubic-bezier(.2, .9, .3, 1.15) forwards; }
+  .iluv span { display: inline-block; opacity: 0; }
+  .iluv.play span { animation: fly 1.2s cubic-bezier(.2, .9, .3, 1.15) forwards; }
   .iluv span:nth-child(1) { --fx: -46vw; --fy: -12vh; animation-delay: .25s; }
   .iluv span:nth-child(2) { --fx: 4vw; --fy: -26vh; animation-delay: .5s; }
   .iluv span:nth-child(3) { --fx: 46vw; --fy: 10vh; animation-delay: .75s; }
-  .iluv span.hh { --fx: 0vw; --fy: 24vh; animation: fly 1.1s cubic-bezier(.2, .9, .3, 1.15) 1s forwards, beatSoft 2.6s ease-in-out 2.4s infinite; }
+  .iluv span.hh { --fx: 0vw; --fy: 24vh; }
+  .iluv.play span.hh { animation: fly 1.2s cubic-bezier(.2, .9, .3, 1.15) 1s forwards, beatSoft 2.6s ease-in-out 2.5s infinite; }
   @keyframes fly { 0% { opacity: 0; transform: translate(var(--fx), var(--fy)) scale(2.6) rotate(-18deg); }
     60% { opacity: 1; } 100% { opacity: 1; transform: none; } }
   @keyframes beatSoft { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.22); } }
-  @media (prefers-reduced-motion: reduce) { .iluv span, .iluv span.hh { animation: none; opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .iluv span, .iluv.play span, .iluv.play span.hh { animation: none; opacity: 1; } }
 </style>
 <script src="firebase-config.js"></script>
 </head>
@@ -149,7 +151,7 @@
          onerror="this.hidden=true;document.getElementById('logoFallback').hidden=false">
     <div class="logo" id="logoFallback" hidden>🐰</div>
     <h2>myBunny</h2>
-    <p class="iluv" aria-label="I love u"><span>I</span><span>love</span><span>u</span><span class="hh">💕</span></p>
+    <p class="iluv play" aria-label="I love u"><span>I</span><span>love</span><span>u</span><span class="hh">💕</span></p>
     <div class="moods" id="gateWho">
       <button type="button" data-n="Hase">🐰 Hase</button>
       <button type="button" data-n="Hasi">🐇 Hasi</button>
@@ -404,7 +406,9 @@
 
   /* --- Gate --- */
   const gate = $('#gate');
-  const unlock = () => { gate.hidden = true; };
+  const hdrIluv = document.querySelector('header .iluv');
+  const playHeader = () => { hdrIluv.classList.remove('play'); void hdrIluv.offsetWidth; hdrIluv.classList.add('play'); };
+  const unlock = () => { if (gate.hidden) return; gate.hidden = true; playHeader(); };   // Flug startet, sobald die App sichtbar wird
   const setWho = n => {
     $('#gateName').value = n || '';
     document.querySelectorAll('#gateWho button').forEach(b => b.classList.toggle('sel', b.dataset.n === n));
