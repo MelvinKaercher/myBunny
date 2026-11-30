@@ -406,9 +406,9 @@
   const APP_EMAIL = 'bunny@mybunny.app';                 // gemeinsamer Firebase-Zugang
   const PASS_HASH = 'ENTFERNT';  // nur Notlösung, wenn Firebase noch nicht eingerichtet ist
   const MOODS = [                                          // Laune = Hasenbild (Dateien in mood/)
-    { key: 'frech', label: 'Evil' }, { key: 'kuschel', label: 'Kuschelig' },
+    { key: 'frech', label: 'Evil' }, { key: 'kuschel', label: '...' },
     { key: 'schuechtern', label: 'Traurig' }, { key: 'bad', label: 'Dirty' },
-    { key: 'hunger', label: 'Hunger' }, { key: 'muede', label: 'Müde' },
+    { key: 'hunger', label: 'Hungry' }, { key: 'muede', label: 'Müde' },
     { key: 'ueberrascht', label: 'Überrascht' }, { key: 'sauer', label: 'Sauer' }
   ].map(m => ({ ...m, src: 'mood/' + m.key + '.jpg' }));
   const moodByKey = Object.fromEntries(MOODS.map(m => [m.key, m]));
