@@ -99,7 +99,30 @@
   form.cdform input { width: 100%; padding: 11px 12px; border-radius: 12px; border: 2px solid var(--soft);
     font: inherit; background: var(--bg); color: var(--ink); }
   form.cdform .row { margin-bottom: 0; }
+
+  /* Laune */
+  .panel { background: var(--card); border-radius: 20px; padding: 16px; margin-bottom: 16px; box-shadow: var(--shadow); }
+  .panel[hidden], #moodMain[hidden], .empty[hidden] { display: none; }
+  .panel label { display: block; font-size: 13px; color: var(--muted); margin: 8px 0 4px; }
+  .panel input, .panel textarea { width: 100%; padding: 11px 12px; border-radius: 12px; border: 2px solid var(--soft);
+    font: inherit; background: var(--bg); color: var(--ink); resize: vertical; }
+  .panel small.hint { display: block; color: var(--muted); margin-top: 6px; font-size: 12px; line-height: 1.4; }
+  .moods { display: flex; justify-content: space-between; gap: 6px; margin-bottom: 10px; }
+  .moods button { flex: 1; font-size: 26px; padding: 8px 0; border: 2px solid transparent; border-radius: 14px;
+    background: var(--soft); cursor: pointer; }
+  .moods button.sel { border-color: var(--pink-dark); background: var(--card); transform: scale(1.08); }
+  .mood { position: relative; background: var(--card); border-radius: 18px; padding: 12px 14px; margin: 0 0 10px; max-width: 88%;
+    box-shadow: var(--shadow); }
+  .mood.mine { margin-left: auto; background: var(--soft); }
+  .mood .mh { display: flex; align-items: center; gap: 8px; }
+  .mood .mm { font-size: 26px; }
+  .mood small { color: var(--muted); margin-left: auto; font-size: 11px; }
+  .mood p { margin: 6px 0 0; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .mood .del { position: absolute; top: 4px; right: 6px; border: 0; background: none; color: var(--muted); font-size: 14px; cursor: pointer; display: none; }
+  .mood.mine:hover .del, .mood.mine:focus-within .del { display: block; }
+  .err { color: #c0334f; font-size: 13px; text-align: center; margin: 6px 0; min-height: 1em; }
 </style>
+<script src="firebase-config.js"></script>
 </head>
 <body>
 <header>
@@ -151,6 +174,33 @@
     <div id="cdList"></div>
     <div id="cdEmpty" class="empty"><span class="big">⏳</span>Noch kein Countdown.<br>Wann ist euer nächster besonderer Tag?</div>
   </section>
+
+  <!-- LAUNE -->
+  <section id="tab-laune">
+    <div id="moodSetup" class="empty" hidden></div>
+
+    <form id="moodPair" class="panel" hidden>
+      <h3 style="margin:0 0 4px">Verbinde dich mit deinem Schatz 💕</h3>
+      <label for="pairName">Dein Name</label>
+      <input id="pairName" maxlength="20" required placeholder="z. B. Melvin">
+      <label for="pairCode">Geheimer Paar-Code</label>
+      <input id="pairCode" maxlength="60" required autocomplete="off" placeholder="z. B. rosa-mond-hase-1904">
+      <small class="hint">Ihr beide gebt auf euren Handys <b>genau denselben</b> Code ein. Nur wer ihn kennt, sieht eure Einträge. Nehmt etwas Langes, das niemand errät.</small>
+      <div class="row" style="margin:14px 0 0"><button class="btn" type="submit">Verbinden</button></div>
+    </form>
+
+    <div id="moodMain" hidden>
+      <div class="panel">
+        <div class="moods" id="moodPick"></div>
+        <textarea id="moodText" rows="3" maxlength="500" placeholder="Wie geht es dir gerade? Was beschäftigt dich?"></textarea>
+        <div class="row" style="margin:12px 0 0"><button class="btn" id="moodSend">💌 Senden</button></div>
+      </div>
+      <div class="err" id="moodErr"></div>
+      <div id="moodFeed"></div>
+      <div id="moodEmpty" class="empty"><span class="big">💭</span>Noch nichts geschrieben.<br>Teile deine erste Laune!</div>
+      <div class="row"><button class="btn ghost" id="moodLeave">Paar-Code ändern</button></div>
+    </div>
+  </section>
 </main>
 
 <div class="modal" id="modal">
@@ -166,6 +216,7 @@
   <button data-tab="fotos" class="active"><span class="ico">📷</span>Fotos</button>
   <button data-tab="memory"><span class="ico">🃏</span>Memory</button>
   <button data-tab="countdown"><span class="ico">⏳</span>Countdown</button>
+  <button data-tab="laune"><span class="ico">💭</span>Laune</button>
 </nav>
 
 <script>
@@ -197,6 +248,7 @@
     document.querySelectorAll('nav button').forEach(x => x.classList.toggle('active', x === b));
     document.querySelectorAll('section').forEach(s => s.classList.toggle('active', s.id === 'tab-' + b.dataset.tab));
     if (b.dataset.tab === 'memory') setupMemory();
+    if (b.dataset.tab === 'laune') initLaune();
     window.scrollTo(0, 0);
   });
 
@@ -366,6 +418,114 @@
     cds.push({ id: uid(), title: $('#cdTitle').value.trim(), emoji: $('#cdEmoji').value.trim(), at });
     saveCd(cds); e.target.reset(); $('#cdEmoji').value = '💖';
     e.target.classList.remove('open'); renderCd();
+  };
+
+  /* ---------- Laune (gemeinsam, Firebase) ---------- */
+  const PAIR_KEY = 'myBunny.pair';
+  const MOODS = ['😍', '😊', '😐', '😔', '😡', '😴'];
+  let pair = null;
+  try { pair = JSON.parse(localStorage.getItem(PAIR_KEY)); } catch (e) {}
+  let selMood = '😊', unsub = null, fdb = null, connectedFor = null;
+
+  const showMood = which => {
+    $('#moodSetup').hidden = which !== 'setup';
+    $('#moodPair').hidden = which !== 'pair';
+    $('#moodMain').hidden = which !== 'main';
+  };
+  const loadScript = src => new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = src; s.onload = res;
+    s.onerror = () => rej(new Error('Konnte ' + src + ' nicht laden')); document.head.appendChild(s);
+  });
+  async function loadFirebase() {
+    if (window.firebase && firebase.firestore) return;
+    const base = 'https://www.gstatic.com/firebasejs/10.12.0/';
+    await loadScript(base + 'firebase-app-compat.js');
+    await Promise.all([loadScript(base + 'firebase-auth-compat.js'), loadScript(base + 'firebase-firestore-compat.js')]);
+  }
+  async function pairId(code) {
+    const norm = code.trim().toLowerCase();
+    try {
+      const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(norm));
+      return [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 40);
+    } catch (e) { return 'c' + btoa(unescape(encodeURIComponent(norm))).replace(/[^A-Za-z0-9]/g, '').slice(0, 60); }
+  }
+
+  $('#moodPick').innerHTML = MOODS.map(m => `<button type="button" data-m="${m}" class="${m === selMood ? 'sel' : ''}">${m}</button>`).join('');
+  $('#moodPick').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    selMood = b.dataset.m;
+    document.querySelectorAll('#moodPick button').forEach(x => x.classList.toggle('sel', x === b));
+  };
+
+  async function initLaune() {
+    $('#moodErr').textContent = '';
+    if (!window.FIREBASE_CONFIG) {
+      $('#moodSetup').innerHTML = '<span class="big">🔧</span>Die gemeinsame Laune-Seite ist noch nicht eingerichtet.<br>Es fehlt die Datei <b>firebase-config.js</b> mit deinen Firebase-Zugangsdaten.';
+      return showMood('setup');
+    }
+    if (!pair) return showMood('pair');
+    showMood('main');
+    if (connectedFor === pair.id) return;
+    try {
+      await loadFirebase();
+      if (!firebase.apps.length) firebase.initializeApp(window.FIREBASE_CONFIG);
+      await firebase.auth().signInAnonymously();
+      fdb = firebase.firestore();
+      if (unsub) unsub();
+      unsub = fdb.collection('couples').doc(pair.id).collection('moods').orderBy('createdAt', 'desc').limit(50)
+        .onSnapshot(snap => { $('#moodErr').textContent = ''; renderMoods(snap.docs); },
+          err => { $('#moodErr').textContent = 'Konnte Einträge nicht laden (' + (err.code || err.message) + ').'; });
+      connectedFor = pair.id;
+    } catch (err) {
+      $('#moodErr').textContent = 'Keine Verbindung: ' + (err.code || err.message);
+    }
+  }
+
+  function renderMoods(docs) {
+    const f = $('#moodFeed'); f.innerHTML = '';
+    $('#moodEmpty').hidden = docs.length > 0;
+    docs.forEach(d => {
+      const x = d.data({ serverTimestamps: 'estimate' });
+      const mine = x.name === pair.name;
+      const t = x.createdAt && x.createdAt.toDate ? x.createdAt.toDate() : new Date();
+      const el = document.createElement('div'); el.className = 'mood' + (mine ? ' mine' : '');
+      el.innerHTML = `<div class="mh"><span class="mm">${esc(x.mood || '')}</span><b>${esc(x.name || '')}</b>` +
+        `<small>${t.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small></div>` +
+        (x.text ? `<p>${esc(x.text)}</p>` : '');
+      if (mine) {
+        const b = document.createElement('button'); b.className = 'del'; b.textContent = '✕'; b.setAttribute('aria-label', 'Löschen');
+        b.onclick = () => { if (confirm('Eintrag löschen?')) d.ref.delete().catch(e => $('#moodErr').textContent = 'Löschen nicht möglich: ' + (e.code || e.message)); };
+        el.appendChild(b);
+      }
+      f.appendChild(el);
+    });
+  }
+
+  $('#moodPair').onsubmit = async e => {
+    e.preventDefault();
+    pair = { name: $('#pairName').value.trim(), id: await pairId($('#pairCode').value) };
+    try { localStorage.setItem(PAIR_KEY, JSON.stringify(pair)); } catch (err) {}
+    initLaune();
+  };
+  $('#moodLeave').onclick = () => {
+    if (!confirm('Paar-Code und Namen auf diesem Gerät zurücksetzen?')) return;
+    if (unsub) unsub(); unsub = null; connectedFor = null; pair = null;
+    try { localStorage.removeItem(PAIR_KEY); } catch (err) {}
+    showMood('pair');
+  };
+  $('#moodSend').onclick = async () => {
+    const text = $('#moodText').value.trim();
+    if (!fdb) return;
+    $('#moodSend').disabled = true;
+    try {
+      await fdb.collection('couples').doc(pair.id).collection('moods').add({
+        name: pair.name, mood: selMood, text,
+        uid: firebase.auth().currentUser.uid,
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+      $('#moodText').value = '';
+    } catch (err) { $('#moodErr').textContent = 'Senden fehlgeschlagen: ' + (err.code || err.message); }
+    $('#moodSend').disabled = false;
   };
 
   /* ---------- Start ---------- */
