@@ -200,6 +200,7 @@
       <button class="btn" id="addPhotos">📷 Fotos hinzufügen</button>
       <input type="file" id="fileInput" accept="image/*" multiple hidden>
     </div>
+    <div class="err" id="photoErr"></div>
     <div id="photoGrid" class="grid"></div>
     <div id="photoEmpty" class="empty"><span class="big">🌸</span>Noch keine Fotos.<br>Füge euer erstes gemeinsames Foto hinzu!</div>
   </section>
@@ -288,13 +289,19 @@
     window.scrollTo(0, 0);
   });
 
-  /* ---------- Fotos ---------- */
-  let photos = [];
-  let openId = null;
+  /* ---------- Fotos (gemeinsam über Firestore; ohne Firebase nur lokal) ---------- */
+  let photos = [], openId = null, photoUnsub = null, migrating = false, photoQueue = Promise.resolve();
   const urlCache = new Map();
-  const urlFor = p => { if (!urlCache.has(p.id)) urlCache.set(p.id, URL.createObjectURL(p.blob)); return urlCache.get(p.id); };
+  const urlFor = p => {
+    if (p.url) return p.url;
+    if (!urlCache.has(p.id)) urlCache.set(p.id, URL.createObjectURL(p.blob));
+    return urlCache.get(p.id);
+  };
+  const useRemote = () => photoUnsub !== null;
+  const photoErr = msg => { $('#photoErr').textContent = msg || ''; };
+  const blobToDataUrl = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
 
-  function shrink(file, max = 1200) {
+  function shrink(file, max = 1000, q = .8) {
     return new Promise((res, rej) => {
       const img = new Image();
       const u = URL.createObjectURL(file);
@@ -304,15 +311,21 @@
         c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
         URL.revokeObjectURL(u);
-        c.toBlob(b => b ? res(b) : rej(new Error('toBlob')), 'image/jpeg', .85);
+        c.toBlob(b => b ? res(b) : rej(new Error('toBlob')), 'image/jpeg', q);
       };
       img.onerror = () => { URL.revokeObjectURL(u); rej(new Error('Bild nicht lesbar')); };
       img.src = u;
     });
   }
+  async function toDataUrl(file) {       // klein genug für ein Firestore-Dokument (max. 1 MB)
+    for (const [max, q] of [[1000, .8], [800, .7], [600, .6]]) {
+      const d = await blobToDataUrl(await shrink(file, max, q));
+      if (d.length < 900000) return d;
+    }
+    throw new Error('Bild zu groß');
+  }
 
-  async function renderPhotos() {
-    photos = await getAll();
+  function drawPhotos() {
     const g = $('#photoGrid'); g.innerHTML = '';
     photos.forEach(p => {
       const d = document.createElement('div'); d.className = 'thumb';
@@ -322,16 +335,54 @@
     });
     $('#photoEmpty').hidden = photos.length > 0;
   }
+  async function renderPhotos() { if (!useRemote()) photos = await getAll(); drawPhotos(); }
+
+  async function migrateLocal() {         // vorhandene Fotos aus diesem Gerät in die gemeinsame Galerie übernehmen
+    if (migrating || !db) return; migrating = true;
+    try {
+      const local = await getAll(); if (!local.length) return;
+      photoErr('Übertrage ' + local.length + ' vorhandene Fotos in die gemeinsame Galerie …');
+      for (const p of local) {
+        await firebase.firestore().collection('photos').add({ data: await toDataUrl(p.blob), caption: p.caption || '', name: user || '',
+          createdAt: firebase.firestore.Timestamp.fromMillis(p.created || Date.now()) });
+        await delPhoto(p.id); urlCache.delete(p.id);
+      }
+      photoErr('');
+    } catch (err) { photoErr('Vorhandene Fotos konnten nicht übertragen werden (' + (err.code || err.message) + ').'); }
+    finally { migrating = false; }
+  }
+  async function startPhotos() {
+    if (photoUnsub) return;
+    if (!window.FIREBASE_CONFIG) return renderPhotos();
+    try {
+      await loadFirebase();
+      const u = firebase.auth().currentUser || await new Promise(res => { const off = firebase.auth().onAuthStateChanged(x => { off(); res(x); }); });
+      if (!u) return renderPhotos();       // noch nicht angemeldet
+      photoUnsub = firebase.firestore().collection('photos').orderBy('createdAt', 'asc').onSnapshot(snap => {
+        photoErr('');
+        photos = snap.docs.map(d => { const x = d.data({ serverTimestamps: 'estimate' }); return { id: d.id, url: x.data, caption: x.caption || '', ref: d.ref }; });
+        drawPhotos();
+      }, err => photoErr('Fotos konnten nicht geladen werden (' + (err.code || err.message) + ').'));
+      migrateLocal();
+    } catch (err) { photoErr('Keine Verbindung zur gemeinsamen Galerie (' + (err.code || err.message) + ').'); await renderPhotos(); }
+  }
+  const initPhotos = () => (photoQueue = photoQueue.then(startPhotos));
+  function stopPhotos() {
+    if (photoUnsub) photoUnsub(); photoUnsub = null; photos = []; drawPhotos(); photoErr('');
+  }
 
   $('#addPhotos').onclick = () => $('#fileInput').click();
   $('#fileInput').onchange = async e => {
     const files = [...e.target.files];
-    e.target.value = '';
+    e.target.value = ''; photoErr('');
     for (const f of files) {
-      try { await putPhoto({ id: uid(), blob: await shrink(f), caption: '', created: Date.now() }); }
-      catch (err) { console.warn('Foto übersprungen', err); }
+      try {
+        if (useRemote()) await firebase.firestore().collection('photos').add({ data: await toDataUrl(f), caption: '', name: user || '',
+          createdAt: firebase.firestore.FieldValue.serverTimestamp() });
+        else await putPhoto({ id: uid(), blob: await shrink(f, 1200, .85), caption: '', created: Date.now() });
+      } catch (err) { console.warn('Foto übersprungen', err); photoErr('Ein Foto konnte nicht gespeichert werden (' + (err.code || err.message) + ').'); }
     }
-    renderPhotos();
+    if (!useRemote()) renderPhotos();
   };
 
   function openModal(p) {
@@ -342,13 +393,20 @@
   }
   async function closeModal() {
     const p = photos.find(x => x.id === openId);
-    if (p && p.caption !== $('#modalCaption').value) { p.caption = $('#modalCaption').value; await putPhoto(p); }
+    const cap = $('#modalCaption').value;
+    if (p && p.caption !== cap) {
+      p.caption = cap;
+      try { if (p.ref) await p.ref.update({ caption: cap }); else await putPhoto(p); }
+      catch (err) { photoErr('Bildunterschrift konnte nicht gespeichert werden (' + (err.code || err.message) + ').'); }
+    }
     $('#modal').classList.remove('open'); openId = null; renderPhotos();
   }
   $('#modalClose').onclick = closeModal;
   $('#modalDel').onclick = async () => {
     if (!confirm('Dieses Foto wirklich löschen?')) return;
-    await delPhoto(openId); urlCache.delete(openId);
+    const p = photos.find(x => x.id === openId);
+    try { if (p && p.ref) await p.ref.delete(); else { await delPhoto(openId); urlCache.delete(openId); } }
+    catch (err) { photoErr('Löschen nicht möglich (' + (err.code || err.message) + ').'); }
     $('#modal').classList.remove('open'); openId = null; renderPhotos();
   };
 
@@ -441,7 +499,7 @@
   const gate = $('#gate');
   const hdrIluv = document.querySelector('header .iluv');
   const playHeader = () => { hdrIluv.classList.remove('play'); void hdrIluv.offsetWidth; hdrIluv.classList.add('play'); };
-  const unlock = () => { if (gate.hidden) return; gate.hidden = true; playHeader(); };   // Flug startet, sobald die App sichtbar wird
+  const unlock = () => { if (gate.hidden) return; gate.hidden = true; playHeader(); initPhotos(); };   // Flug startet, sobald die App sichtbar wird
   const setWho = n => {
     $('#gateName').value = n || '';
     document.querySelectorAll('#gateWho button').forEach(b => b.classList.toggle('sel', b.dataset.n === n));
@@ -550,7 +608,7 @@
 
   $('#moodLeave').onclick = async () => {
     if (!confirm('Auf diesem Gerät abmelden?')) return;
-    if (unsub) unsub(); unsub = null; connected = false;
+    if (unsub) unsub(); unsub = null; connected = false; stopPhotos();
     try { if (window.firebase && firebase.apps.length) await firebase.auth().signOut(); } catch (e) {}
     lsDel(OK_KEY); $('#moodFeed').innerHTML = '';
     showGate();
@@ -594,7 +652,7 @@
   tickTogether(); setInterval(tickTogether, 60000);   // Minutentakt reicht: es werden nur noch ganze Tage angezeigt
 
   /* ---------- Start ---------- */
-  openDB().then(renderPhotos);
+  openDB().then(initPhotos);
   renderCd();
   startGate();
 })();
