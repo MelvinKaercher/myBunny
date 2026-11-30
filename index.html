@@ -103,11 +103,20 @@
   .moods button { flex: 1; font-size: 26px; padding: 8px 0; border: 2px solid transparent; border-radius: 14px;
     background: var(--soft); cursor: pointer; }
   .moods button.sel { border-color: var(--pink-dark); background: var(--card); transform: scale(1.08); }
+  .mpick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+  .mpick button { border: 2px solid transparent; background: var(--soft); border-radius: 14px; padding: 4px 4px 5px; cursor: pointer;
+    font: inherit; color: var(--ink); display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
+  .mpick button img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; display: block; }
+  .mpick button span { font-size: 11px; font-weight: 600; line-height: 1.1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mpick button.sel { border-color: var(--pink-dark); background: var(--card); box-shadow: var(--shadow); }
   .mood { position: relative; background: var(--card); border-radius: 18px; padding: 12px 14px; margin: 0 0 10px; max-width: 88%;
     box-shadow: var(--shadow); }
   .mood.mine { margin-left: auto; background: var(--soft); }
   .mood .mh { display: flex; align-items: center; gap: 8px; }
   .mood .mm { font-size: 26px; }
+  .mood .mimg { width: 54px; height: 54px; border-radius: 14px; object-fit: cover; flex: none; background: var(--soft); }
+  .mood .wh { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
+  .mood .wh .ml { font-size: 12px; color: var(--muted); }
   .mood small { color: var(--muted); margin-left: auto; font-size: 11px; }
   .mood p { margin: 6px 0 0; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
   .mood .del { position: absolute; top: 4px; right: 6px; border: 0; background: none; color: var(--muted); font-size: 14px; cursor: pointer; display: none; }
@@ -220,7 +229,7 @@
 
     <div id="moodMain" hidden>
       <div class="panel">
-        <div class="moods" id="moodPick"></div>
+        <div class="mpick" id="moodPick"></div>
         <textarea id="moodText" rows="3" maxlength="500" placeholder="Wie geht es dir gerade? Was beschäftigt dich?"></textarea>
         <div class="row" style="margin:12px 0 0"><button class="btn" id="moodSend">💌 Senden</button></div>
       </div>
@@ -396,14 +405,20 @@
   const USER_KEY = 'myBunny.user', OK_KEY = 'myBunny.ok';
   const APP_EMAIL = 'bunny@mybunny.app';                 // gemeinsamer Firebase-Zugang
   const PASS_HASH = 'ENTFERNT';  // nur Notlösung, wenn Firebase noch nicht eingerichtet ist
-  const MOODS = ['😍', '😊', '😐', '😔', '😡', '😴'];
+  const MOODS = [                                          // Laune = Hasenbild (Dateien in mood/)
+    { key: 'frech', label: 'Frech' }, { key: 'kuschel', label: 'Kuschelig' },
+    { key: 'schuechtern', label: 'Schüchtern' }, { key: 'bad', label: 'Badetag' },
+    { key: 'hunger', label: 'Hunger' }, { key: 'muede', label: 'Müde' },
+    { key: 'ueberrascht', label: 'Überrascht' }, { key: 'sauer', label: 'Sauer' }
+  ].map(m => ({ ...m, src: 'mood/' + m.key + '.jpg' }));
+  const moodByKey = Object.fromEntries(MOODS.map(m => [m.key, m]));
   const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
   const lsDel = k => { try { localStorage.removeItem(k); } catch (e) {} };
   const USERS = ['Hase', 'Hasi'];
   let user = lsGet(USER_KEY);
   if (!USERS.includes(user)) user = null;
-  let selMood = '😊', unsub = null, fdb = null, connected = false;
+  let selMood = 'kuschel', unsub = null, fdb = null, connected = false;
 
   const sha256 = async s => {
     const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
@@ -482,7 +497,7 @@
     $('#moodSetup').hidden = which !== 'setup';
     $('#moodMain').hidden = which !== 'main';
   };
-  $('#moodPick').innerHTML = MOODS.map(m => `<button type="button" data-m="${m}" class="${m === selMood ? 'sel' : ''}">${m}</button>`).join('');
+  $('#moodPick').innerHTML = MOODS.map(m => `<button type="button" data-m="${m.key}" class="${m.key === selMood ? 'sel' : ''}" aria-label="${m.label}"><img src="${m.src}" alt=""><span>${m.label}</span></button>`).join('');
   $('#moodPick').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
     selMood = b.dataset.m;
@@ -518,7 +533,10 @@
       const mine = x.name === user;
       const t = x.createdAt && x.createdAt.toDate ? x.createdAt.toDate() : new Date();
       const el = document.createElement('div'); el.className = 'mood' + (mine ? ' mine' : '');
-      el.innerHTML = `<div class="mh"><span class="mm">${esc(x.mood || '')}</span><b>${esc(x.name || '')}</b>` +
+      const mo = moodByKey[x.mood];                       // alte Emoji-Einträge bleiben als Emoji sichtbar
+      el.innerHTML = `<div class="mh">` + (mo
+        ? `<img class="mimg" src="${mo.src}" alt="${mo.label}"><div class="wh"><b>${esc(x.name || '')}</b><span class="ml">${mo.label}</span></div>`
+        : `<span class="mm">${esc(x.mood || '')}</span><b>${esc(x.name || '')}</b>`) +
         `<small>${t.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small></div>` +
         (x.text ? `<p>${esc(x.text)}</p>` : '');
       if (mine) {
