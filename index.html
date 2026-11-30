@@ -141,6 +141,17 @@
     60% { opacity: 1; } 100% { opacity: 1; transform: none; } }
   @keyframes beatSoft { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.22); } }
   @media (prefers-reduced-motion: reduce) { .iluv span, .iluv.play span, .iluv.play span.hh { animation: none; opacity: 1; } }
+
+  /* Zusammen seit */
+  .together { background: linear-gradient(135deg, var(--pink), var(--pink-dark)); color: #fff; border-radius: 22px;
+    padding: 16px; margin: 4px 0 18px; box-shadow: var(--shadow); text-align: center; }
+  .together .tt { font-weight: 700; font-size: 15px; opacity: .95; }
+  .together .since { font-size: 12px; opacity: .85; margin: 2px 0 12px; }
+  .together .tgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .together .tu { background: rgba(255, 255, 255, .22); border-radius: 14px; padding: 10px 0 8px; }
+  .together .tu b { display: block; font-size: 28px; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .together .tu span { font-size: 11px; opacity: .9; }
+  .together .tdays { margin-top: 10px; font-size: 12px; opacity: .9; }
 </style>
 <script src="firebase-config.js"></script>
 </head>
@@ -170,6 +181,19 @@
 <main>
   <!-- FOTOS -->
   <section id="tab-fotos" class="active">
+    <div class="together" id="together">
+      <div class="tt">💞 Wir sind zusammen seit</div>
+      <div class="since" id="sinceDate"></div>
+      <div class="tgrid">
+        <div class="tu"><b id="tY">0</b><span id="tYl">Jahre</span></div>
+        <div class="tu"><b id="tM">0</b><span id="tMl">Monate</span></div>
+        <div class="tu"><b id="tD">0</b><span id="tDl">Tage</span></div>
+        <div class="tu"><b id="tH">0</b><span>Std</span></div>
+        <div class="tu"><b id="tMin">0</b><span>Min</span></div>
+        <div class="tu"><b id="tS">0</b><span>Sek</span></div>
+      </div>
+      <div class="tdays" id="totalDays"></div>
+    </div>
     <div class="row">
       <button class="btn" id="addPhotos">📷 Fotos hinzufügen</button>
       <input type="file" id="fileInput" accept="image/*" multiple hidden>
@@ -530,6 +554,34 @@
     } catch (err) { $('#moodErr').textContent = 'Senden fehlgeschlagen: ' + (err.code || err.message); }
     $('#moodSend').disabled = false;
   };
+
+  /* ---------- Zusammen seit (läuft live mit) ---------- */
+  const TOGETHER_SINCE = new Date(2025, 10, 1, 0, 0, 0);   // 01.11.2025, 00:00 – hier ändern, falls ihr einen anderen Start möchtet
+  $('#sinceDate').textContent = TOGETHER_SINCE.toLocaleDateString('de-DE', { day: '2-digit', month: 'long', year: 'numeric' });
+  function elapsed(start, now) {
+    if (now < start) return { y: 0, m: 0, d: 0, h: 0, mi: 0, s: 0, total: 0 };
+    const at = (n, unit) => { const t = new Date(start); unit === 'y' ? t.setFullYear(start.getFullYear() + n) : t.setMonth(start.getMonth() + n); return t; };
+    let y = now.getFullYear() - start.getFullYear();
+    while (y > 0 && at(y, 'y') > now) y--;
+    let m = 0; const base = at(y, 'y');
+    const withM = k => { const t = new Date(base); t.setMonth(base.getMonth() + k); return t; };
+    while (withM(m + 1) <= now) m++;
+    let a = withM(m), d = 0;
+    while (true) { const t = new Date(a); t.setDate(a.getDate() + 1); if (t > now) break; a = t; d++; }
+    const rest = Math.floor((now - a) / 1000);
+    let total = 0; { let t = new Date(start); while (true) { const n = new Date(t); n.setDate(t.getDate() + 1); if (n > now) break; t = n; total++; } }
+    return { y, m, d, h: Math.floor(rest / 3600), mi: Math.floor(rest % 3600 / 60), s: rest % 60, total };
+  }
+  const pl = (n, one, many) => n === 1 ? one : many;
+  function tickTogether() {
+    const e = elapsed(TOGETHER_SINCE, new Date());
+    $('#tY').textContent = e.y; $('#tYl').textContent = pl(e.y, 'Jahr', 'Jahre');
+    $('#tM').textContent = e.m; $('#tMl').textContent = pl(e.m, 'Monat', 'Monate');
+    $('#tD').textContent = e.d; $('#tDl').textContent = pl(e.d, 'Tag', 'Tage');
+    $('#tH').textContent = e.h; $('#tMin').textContent = e.mi; $('#tS').textContent = e.s;
+    $('#totalDays').textContent = e.total + ' ' + pl(e.total, 'Tag', 'Tage') + ' insgesamt 💕';
+  }
+  tickTogether(); setInterval(tickTogether, 1000);
 
   /* ---------- Start ---------- */
   openDB().then(renderPhotos);
