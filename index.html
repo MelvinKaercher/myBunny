@@ -121,6 +121,7 @@
   .mood p { margin: 6px 0 0; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
   .mood .del { position: absolute; top: 4px; right: 6px; border: 0; background: none; color: var(--muted); font-size: 14px; cursor: pointer; display: none; }
   .mood.mine:hover .del, .mood.mine:focus-within .del { display: block; }
+  .pstat { text-align: center; font-size: 11px; color: var(--muted); margin: -6px 0 10px; }
   .err { color: #c0334f; font-size: 13px; text-align: center; margin: 6px 0; min-height: 1em; }
   .gate { position: fixed; inset: 0; z-index: 100; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 16px; }
   .gate[hidden] { display: none; }
@@ -200,6 +201,7 @@
       <button class="btn" id="addPhotos">📷 Fotos hinzufügen</button>
       <input type="file" id="fileInput" accept="image/*" multiple hidden>
     </div>
+    <div class="pstat" id="photoStatus"></div>
     <div class="err" id="photoErr"></div>
     <div id="photoGrid" class="grid"></div>
     <div id="photoEmpty" class="empty"><span class="big">🌸</span>Noch keine Fotos.<br>Füge euer erstes gemeinsames Foto hinzu!</div>
@@ -260,6 +262,7 @@
 <script>
 (() => {
   const $ = s => document.querySelector(s);
+  const APP_VERSION = '20261130-1132';   // wird von bump.sh gesetzt
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
   /* ---------- Speicher: IndexedDB für Fotos ---------- */
@@ -298,6 +301,7 @@
     return urlCache.get(p.id);
   };
   const useRemote = () => photoUnsub !== null;
+  const photoStatus = txt => { $('#photoStatus').textContent = txt + ' · v' + APP_VERSION; };
   const photoErr = msg => { $('#photoErr').textContent = msg || ''; };
   const blobToDataUrl = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
 
@@ -353,22 +357,24 @@
   }
   async function startPhotos() {
     if (photoUnsub) return;
-    if (!window.FIREBASE_CONFIG) return renderPhotos();
+    if (!window.FIREBASE_CONFIG) { photoStatus('Nur auf diesem Gerät gespeichert'); return renderPhotos(); }
     try {
+      photoStatus('Verbinde mit der gemeinsamen Galerie …');
       await loadFirebase();
       const u = firebase.auth().currentUser || await new Promise(res => { const off = firebase.auth().onAuthStateChanged(x => { off(); res(x); }); });
-      if (!u) return renderPhotos();       // noch nicht angemeldet
+      if (!u) { photoStatus('Nicht angemeldet – Fotos nur auf diesem Gerät'); return renderPhotos(); }       // noch nicht angemeldet
       photoUnsub = firebase.firestore().collection('photos').orderBy('createdAt', 'asc').onSnapshot(snap => {
         photoErr('');
         photos = snap.docs.map(d => { const x = d.data({ serverTimestamps: 'estimate' }); return { id: d.id, url: x.data, caption: x.caption || '', ref: d.ref }; });
         drawPhotos();
-      }, err => photoErr('Fotos konnten nicht geladen werden (' + (err.code || err.message) + ').'));
+        photoStatus('Gemeinsame Galerie · verbunden · ' + photos.length + (photos.length === 1 ? ' Foto' : ' Fotos'));
+      }, err => { photoStatus('Keine Verbindung zur gemeinsamen Galerie'); photoErr('Fotos konnten nicht geladen werden (' + (err.code || err.message) + ').'); });
       migrateLocal();
-    } catch (err) { photoErr('Keine Verbindung zur gemeinsamen Galerie (' + (err.code || err.message) + ').'); await renderPhotos(); }
+    } catch (err) { photoStatus('Keine Verbindung – Fotos nur auf diesem Gerät'); photoErr('Keine Verbindung zur gemeinsamen Galerie (' + (err.code || err.message) + ').'); await renderPhotos(); }
   }
   const initPhotos = () => (photoQueue = photoQueue.then(startPhotos));
   function stopPhotos() {
-    if (photoUnsub) photoUnsub(); photoUnsub = null; photos = []; drawPhotos(); photoErr('');
+    if (photoUnsub) photoUnsub(); photoUnsub = null; photos = []; drawPhotos(); photoErr(''); photoStatus('Abgemeldet');
   }
 
   $('#addPhotos').onclick = () => $('#fileInput').click();
@@ -656,6 +662,7 @@
   openDB().then(initPhotos);
   renderCd();
   startGate();
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>
 </body>
