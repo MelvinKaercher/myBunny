@@ -1,7 +1,7 @@
 // Service Worker (Muster wie beim Kalender): macht die App offline-fähig UND sorgt dafür, dass neue Versionen sofort kommen.
 // Strategie "Netz zuerst": beim Öffnen wird immer zuerst nach der neuesten Datei gefragt (cache: 'no-cache').
 // Ohne Netz (oder bei langsamem Netz, nach 3 s) kommt der Cache. Die Cache-Version setzt bump.sh bei jedem Update neu.
-const CACHE = 'mybunny-20261130-1132';
+const CACHE = 'mybunny-20261130-1216';
 const ASSETS = [
   './',
   'index.html',
