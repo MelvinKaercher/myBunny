@@ -572,7 +572,8 @@
     if (connected) return;
     try {
       await loadFirebase();
-      if (!firebase.auth().currentUser) throw { code: 'auth/not-signed-in' };
+      const u = firebase.auth().currentUser || await new Promise(res => { const off = firebase.auth().onAuthStateChanged(x => { off(); res(x); }); });   // Firebase stellt die Anmeldung erst nach einem Moment wieder her
+      if (!u) { showGate(); return; }                 // wirklich nicht angemeldet: Anmeldung zeigen
       fdb = firebase.firestore();
       unsub = fdb.collection('moods').orderBy('createdAt', 'desc').limit(50)
         .onSnapshot(snap => { $('#moodErr').textContent = ''; renderMoods(snap.docs); },
